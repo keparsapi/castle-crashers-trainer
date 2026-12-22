@@ -31,6 +31,9 @@ SETTINGS = HERE / "settings.json"
 APP_ID = 204360
 STEAM_BASE = 76561197960265728
 SLOTS, SLOT_AT, SLOT_LEN = 32, 0x40, 0x30
+CHAR_SLOTS = 42            # every hero record in the save: 32 + 10 addons
+GOLD_AT = 0x13             # 4 bytes, big-endian, inside a hero slot
+GOLD = 1_000_000
 PRESETS = {"auto": "Auto (detect)", "steam": "Steam", "onlinefix": "OnlineFix"}
 
 # A real save written by the game (decrypted, 2128 bytes) with no heroes yet.
@@ -298,6 +301,30 @@ def unlock(folder, preset):
     return f"{path}\n{note}"
 
 
+def give_gold(folder, preset, amount=GOLD):
+    """Give `amount` gold to every hero record in the save."""
+    path = target_path(folder, preset)
+    if path is None:
+        raise RuntimeError("No Steam folder found. Pick the OnlineFix save type.")
+    save = read_save(folder, preset)
+    if save:
+        sid, plain = save["sid"], bytearray(save["plain"])
+        backup_file(path)
+    else:
+        ids = steam_ids()
+        if not ids:
+            raise RuntimeError("No Steam account found to build the save key.")
+        sid, plain = ids[0], bytearray(TEMPLATE)
+    for i in range(CHAR_SLOTS):
+        struct.pack_into(">I", plain, SLOT_AT + i * SLOT_LEN + GOLD_AT, amount)
+    struct.pack_into("<I", plain, len(plain) - 4, save_sum(bytes(plain[:-4])))
+    if not valid_save(bytes(plain)):
+        raise RuntimeError("The rebuilt save failed its check.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bf(save_key(sid), bytes(plain), decrypt=False))
+    return f"{path}\n{amount:,} gold on {CHAR_SLOTS} heroes"
+
+
 # ---------------------------------------------------------------- select.pak
 def select_path(folder):
     return Path(folder) / "data" / "game" / "select.pak"
@@ -390,6 +417,10 @@ def report(folder, preset):
         return f"{head}\nNo save yet. Unlock writes one here:\n{path}"
     n = sum(1 for i in range(SLOTS) if save["plain"][SLOT_AT + i * SLOT_LEN] == 0x80)
     line = f"{head}\nSave: {path}\nHeroes unlocked: {n} of {SLOTS}"
+    golds = {struct.unpack_from(">I", save["plain"], SLOT_AT + i * SLOT_LEN + GOLD_AT)[0]
+             for i in range(CHAR_SLOTS)}
+    if golds == {GOLD}:
+        line += f"\nGold on all {CHAR_SLOTS} heroes: {GOLD:,}"
     if folder:
         names = 0
         try:
@@ -455,6 +486,7 @@ class Trainer(tk.Tk):
         box.bind("<<ComboboxSelected>>", self.changed)
 
         for text, cmd in (("Unlock all heroes", self.do_unlock),
+                          ("Give 1,000,000 gold to everyone", self.do_gold),
                           ("Restore original files", self.do_restore),
                           ("Start game", self.do_start)):
             ttk.Button(f, text=text, command=cmd).pack(fill="x", pady=(0, 6))
@@ -504,6 +536,14 @@ class Trainer(tk.Tk):
     def do_unlock(self):
         try:
             msg = unlock(self._folder(), self._preset()) + "\n\n" + patch_select(self._folder())
+            messagebox.showinfo(TITLE, msg + "\n\nStart the game.")
+            self.refresh()
+        except Exception as exc:
+            messagebox.showerror(TITLE, str(exc))
+
+    def do_gold(self):
+        try:
+            msg = give_gold(self._folder(), self._preset())
             messagebox.showinfo(TITLE, msg + "\n\nStart the game.")
             self.refresh()
         except Exception as exc:

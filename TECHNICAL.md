@@ -3,7 +3,8 @@
 The trainer changes two files that the game reads at startup. It never touches
 a running process.
 
-1. `cc_save.dat` - one byte per hero slot: the unlock flag.
+1. `cc_save.dat` - one byte per hero slot for the unlock flag, and 4 bytes per
+   hero slot for gold.
 2. `data/game/select.pak` - one 32-bit number: the length of the hero list.
 
 Everything below is exact: offsets, keys, byte patterns.
@@ -18,7 +19,7 @@ Size is 2128 bytes (`0x850`). It is Blowfish-encrypted as a whole.
 | --- | --- | --- |
 | `0x000` | `0x40` | header (profile name, last level, checksum block) |
 | `0x040` | `32 * 0x30` | 32 hero slots (`0x600` bytes) |
-| `0x640` | `10 * 0x30` | 10 extra records |
+| `0x640` | `10 * 0x30` | 10 addon hero records (`0x40 + 42 * 0x30 = 0x820`) |
 | `0x820` | `0x2C` | key binds |
 | `0x84C` | 4 | checksum, little-endian 32-bit |
 
@@ -30,9 +31,20 @@ Each slot is `0x30` bytes at `0x40 + i * 0x30`.
 | --- | --- |
 | `+0x00` | **unlock flag**: `0x80` = unlocked, `0x00` = locked |
 | `+0x01` | level - 1 |
-| `+0x02` .. | kills, gold, weapons, stats |
+| `+0x02` .. `+0x05` | experience, big-endian |
+| `+0x06` | weapon |
+| `+0x07` | animal type |
+| `+0x08` .. `+0x0B` | strength, defense, magic, agility |
+| `+0x0C` .. `+0x0E` | normal level unlocks |
+| `+0x0F` .. `+0x11` | health potions, bombs, beefies |
+| `+0x12` | relic unlocks (8 bits) |
+| `+0x13` .. `+0x16` | **gold**, big-endian 32-bit |
+| `+0x17` | insane mode |
+| `+0x18` .. `+0x1A` | insane level unlocks |
 
-The trainer sets `+0x00 = 0x80` for all 32 slots and nothing else.
+**Unlock all heroes** sets `+0x00 = 0x80` for all 32 slots and nothing else.
+**Give 1,000,000 gold** sets `+0x13 .. +0x16` (big-endian `00 0F 42 40`) in all
+42 hero records (`0x40` to `0x820`), then recomputes the checksum.
 
 ### Checksum
 

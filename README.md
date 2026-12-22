@@ -10,6 +10,7 @@ hooking: it edits two files that the game reads.
 ## What it does
 
 - **Unlocks all 32 heroes** in `cc_save.dat`.
+- **Gives 1,000,000 gold** to every hero record in `cc_save.dat`.
 - **Raises the hero list** in `data/game/select.pak` from 4 to 32, so every
   unlocked hero appears on the character select screen.
 - **Writes a new save** when the copy has never saved. The game makes its first
@@ -25,7 +26,7 @@ hooking: it edits two files that the game reads.
    `castle.exe`).
 4. Pick **Save type**. **Auto (detect)** uses OnlineFix when the folder holds
    `OnlineFix.dll`, Steam otherwise.
-5. Press **Unlock all heroes**, then **Start game**.
+5. Press **Unlock all heroes** and/or **Give 1,000,000 gold**, then **Start game**.
 
 ## Run it
 
